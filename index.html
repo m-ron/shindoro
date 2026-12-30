@@ -20,8 +20,17 @@
     padding:10px 10px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
   }
   .app{ max-width:1120px; margin:0 auto; }
-  button{ min-height:40px; font:inherit; cursor:pointer; }
+  button{ min-height:40px; font:inherit; cursor:pointer; touch-action:manipulation; }
   button:disabled{ opacity:.45; cursor:default; }
+  /* 長押しで「コピー／すべて選択」の文字選択メニューが出ないようにする
+     （ボタン・見出し・ラベル・波形・数値表示など、操作・表示用の部分） */
+  button, canvas.wave, .app-name, .sec-title, .hint, .sync, .zoombar,
+  .info, .fileinfo, .lower, details.help summary{
+    -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-user-drag:none;
+  }
 
   /* ---- top bar ---- */
   .app-name{
@@ -811,6 +820,15 @@ $("saveBtn").addEventListener("click",function(){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); },4000);
   setStatus("WAVファイルを保存しました。");
+});
+
+/* 長押しのコンテキストメニュー（コピー／すべて選択など）を操作・表示部分では出さない。
+   使い方の本文や注意書きはコピーできるよう対象外にしている。 */
+document.addEventListener("contextmenu",function(e){
+  if(e.target.closest && e.target.closest(
+    "button,canvas.wave,.scopebar,.zoombar,.sec-head,.info,.fileinfo,.lower,details.help summary")){
+    e.preventDefault();
+  }
 });
 
 /* ---------- init ---------- */
