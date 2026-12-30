@@ -43,7 +43,6 @@
     text-shadow:0 1px 2px rgba(0,0,0,.6); box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 4px rgba(0,0,0,.3);
   }
   .tbtn.play{ background:linear-gradient(180deg,#9db9e8,#5b84c9 55%,#7ea3da); }
-  .tbtn.stop{ background:linear-gradient(180deg,#f4f4f4,#9a9a9a 55%,#c4c4c4); color:#333; text-shadow:0 1px 0 #fff; }
   .tbtn.rec { background:linear-gradient(180deg,#f2b8b8,#d96a6a 55%,#e89a9a); }
   .tbtn.rec.on{ background:linear-gradient(180deg,#ff7b7b,#c81e1e 55%,#e04848); animation:pulse 1.1s infinite; }
   .tbtn.play.on{ background:linear-gradient(180deg,#6f9be0,#2f5da8 55%,#4d7cc2); }
@@ -179,11 +178,9 @@
 
   <div class="buttonbar">
     <button class="tbtn play" id="playBtn" type="button" disabled>再生</button>
-    <button class="tbtn stop" id="stopBtn" type="button">停止</button>
     <button class="tbtn rec" id="recBtn" type="button">録音</button>
     <button class="smallbtn" id="saveBtn" type="button" title="WAVファイルで保存" disabled>保存</button>
     <button class="smallbtn" id="openBtn" type="button" title="音声ファイルを開く">呼び出し</button>
-    <button class="smallbtn" id="sampleBtn" type="button" title="440Hzのサンプル音を表示">440Hz</button>
     <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
   </div>
   <div class="fileinfo" id="fileInfo"></div>
@@ -201,11 +198,12 @@
   <details class="help">
     <summary>使い方</summary>
     <ol>
-      <li><b>録音</b>を押してマイクに向かって音を出し、もう一度押すと止まります。<b>呼び出し</b>で音声ファイルを開くことも、<b>440Hz</b>でサンプル音を表示することもできます。</li>
-      <li>下の<b>全波形</b>をクリックすると、その場所（黄色い縦線）の波形が上の画面に表示されます。ドラッグすると、その範囲が拡大表示されます。</li>
-      <li>上の波形の上で、波の山から次の山までなど<b>1周期分をドラッグ</b>すると、黄色枠の時間 T（周期）と振動数 f ＝ 1／T が全波形の下に表示されます。</li>
-      <li><b>オシロスコープ</b>を押すとマイクの波形がリアルタイムで表示されます。波が流れて見えるときは「同期調整」の粗・微スライダーで止めてください。横の＋／－で時間軸の幅が変わります。</li>
-      <li>録音した音は<b>保存</b>でWAVファイルに保存でき、<b>呼び出し</b>で後から開いて再生・測定できます。</li>
+      <li>左上の<b>オシロスコープ</b>を押すと、マイクの波形が上の画面にリアルタイムで表示されます。波が流れて見えるときは、右の「同期調整」の粗・微スライダーで止めてください。もう一度押すと元の表示に戻ります。</li>
+      <li>上の波形の上で、波の山から次の山までなど<b>1周期分をドラッグ</b>すると黄色枠ができ、その時間 T（周期）と振動数 f ＝ 1／T が全波形の下に表示されます。波形の下の横・縦の＋／－で拡大・縮小、◀▶とスライダーで表示位置の移動ができます。「黄色枠を消す」で枠を消せます。</li>
+      <li><b>全波形</b>をクリックすると、その場所（黄色い縦線）の波形が上の画面に表示されます。ドラッグすると、その範囲が拡大表示されます。</li>
+      <li>全波形の下には、カーソル位置の<b>位置情報</b>（横X・縦Y）と、<b>黄色枠内</b>の時間 T・振動数 f が表示されます。</li>
+      <li><b>再生</b>を押すと音が再生され、再生中にもう一度押すと止まります（全波形で範囲を選んでいると、その範囲だけ再生します）。<b>録音</b>を押してマイクに向かって音を出し、もう一度押すと止まって波形が表示されます。録音した音は<b>保存</b>でWAVファイルに保存でき、<b>呼び出し</b>で音声ファイルを開いて再生・測定できます。</li>
+      <li>一番下では、入力レベルを見ながら<b>入力ゲイン</b>（マイクの感度）と<b>出力音量</b>を調整できます。</li>
     </ol>
   </details>
 </div>
@@ -249,25 +247,6 @@ function setStatus(msg, isErr){
 }
 function fmt(n, d){ return n.toFixed(d); }
 
-/* ---------- sample sound: 440 Hz harmonic tone ---------- */
-function makeSample(){
-  var sr = 44100, dur = 3, n = Math.floor(sr*dur);
-  var data = new Float32Array(n);
-  var harm = [1, 0.55, 0.30, 0.14, 0.06];
-  for(var i=0;i<n;i++){
-    var t = i/sr, env = 0;
-    if(t>0.25 && t<1.45) env = Math.min(1,(t-0.25)/0.06) * Math.min(1,(1.45-t)/0.10);
-    if(t>1.65 && t<2.80) env = Math.min(1,(t-1.65)/0.06) * Math.min(1,(2.80-t)/0.12);
-    var v = 0;
-    for(var h=0;h<harm.length;h++) v += harm[h]*Math.sin(2*Math.PI*440*(h+1)*t + h*0.7);
-    data[i] = 0.62 * env * v / 1.55;
-  }
-  setAudio(data, sr, "440Hzサンプル音");
-  cursorT = 0.8; overviewSel = null; periodSel = null;
-  view.span = 0.016; view.start = 0.8 - 0.008;
-  clampView(); drawAll(); updateInfo();
-  setStatus("440Hzのサンプル音を読み込みました。全波形をクリックしたり、上の波形で1周期分をドラッグしたりしてみてください。");
-}
 function setAudio(data, sr, name){
   audio = { data:data, sampleRate:sr, duration:data.length/sr, name:name };
   $("fileInfo").innerHTML = "<b></b>　長さ " + fmt(audio.duration,2) + " 秒　／　サンプリング周波数 " +
@@ -569,12 +548,13 @@ function stopPlayback(){
   if(playSrc){ try{ playSrc.onended=null; playSrc.stop(); }catch(e){} playSrc=null; }
   cancelAnimationFrame(playRaf);
   $("playBtn").classList.remove("on");
+  $("playBtn").textContent="再生";
   drawAll();
 }
 $("playBtn").addEventListener("click",function(){
   if(!audio) return;
+  if(playSrc){ stopPlayback(); setStatus(""); return; }
   ensureCtx();
-  stopPlayback();
   var buf = actx.createBuffer(1, audio.data.length, audio.sampleRate);
   buf.copyToChannel(audio.data,0);
   var src = actx.createBufferSource(); src.buffer=buf;
@@ -585,9 +565,10 @@ $("playBtn").addEventListener("click",function(){
     setStatus("全波形で選択した範囲を再生しています。");
   }else setStatus("再生中…");
   playSrc=src; playOffset=from; playStartCtx=actx.currentTime; playEnd=from+dur;
-  src.onended=function(){ if(playSrc===src){ playSrc=null; $("playBtn").classList.remove("on"); drawAll(); setStatus(""); } };
+  src.onended=function(){ if(playSrc===src){ playSrc=null; $("playBtn").classList.remove("on"); $("playBtn").textContent="再生"; drawAll(); setStatus(""); } };
   src.start(0,from,dur);
   $("playBtn").classList.add("on");
+  $("playBtn").textContent="停止";
   (function tick(){
     if(!playSrc) return;
     var t=playheadTime();
@@ -595,10 +576,6 @@ $("playBtn").addEventListener("click",function(){
     drawOverview(); drawZoom(); syncZoomBar();
     playRaf=requestAnimationFrame(tick);
   })();
-});
-$("stopBtn").addEventListener("click",function(){
-  stopPlayback(); setStatus("");
-  if(scopeOn) toggleScope(false);
 });
 $("outGain").addEventListener("input",function(){
   if(masterGain) masterGain.gain.value=parseFloat(this.value);
@@ -835,12 +812,11 @@ $("saveBtn").addEventListener("click",function(){
   setTimeout(function(){ URL.revokeObjectURL(url); },4000);
   setStatus("WAVファイルを保存しました。");
 });
-$("sampleBtn").addEventListener("click",function(){ stopPlayback(); makeSample(); });
 
 /* ---------- init ---------- */
 new ResizeObserver(function(){ drawAll(); }).observe(document.querySelector(".app"));
 drawAll(); updateInfo();
-setStatus("「録音」「呼び出し」「440Hz」のいずれかで音を用意してください。");
+setStatus("「録音」または「呼び出し」で音を用意してください。");
 })();
 </script>
 </body>
