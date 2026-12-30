@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light" />
 <link rel="icon" href="data:," />
-<title>波形の観察「振動郎」</title>
+<title>音波形の観察</title>
 <style>
   * { box-sizing: border-box; }
   :root{
@@ -25,20 +25,20 @@
 
   /* ---- top bar ---- */
   .app-name{
-    margin:0 2px 6px; font-size:17px; font-weight:800; letter-spacing:.08em; color:#4d4d4d;
+    margin:0; font-size:19px; font-weight:800; letter-spacing:.1em; color:#4d4d4d;
     text-shadow:0 1px 0 #fff;
   }
-  .topbar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:6px; }
-  .fileops{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .scopebar{ display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin-bottom:6px; }
+  .buttonbar{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; }
+  .buttonbar .smallbtn{ min-height:38px; padding:5px 14px; font-size:15px; }
   .smallbtn{
     padding:6px 14px; border:1px solid #8a8a8a; border-radius:6px;
     background:linear-gradient(180deg,#fdfdfd,#c9c9c9); font-size:14px; font-weight:600;
     box-shadow:0 1px 2px rgba(0,0,0,.25);
   }
   .smallbtn:active{ background:linear-gradient(180deg,#c9c9c9,#e6e6e6); }
-  .transport{ display:flex; gap:8px; }
   .tbtn{
-    min-width:104px; padding:8px 18px; font-size:20px; font-weight:800; letter-spacing:.35em; text-indent:.35em;
+    min-width:76px; min-height:38px; padding:5px 14px; font-size:15px; font-weight:800; letter-spacing:.22em; text-indent:.22em;
     color:#fff; border:1px solid rgba(0,0,0,.45); border-radius:4px;
     text-shadow:0 1px 2px rgba(0,0,0,.6); box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 4px rgba(0,0,0,.3);
   }
@@ -49,11 +49,11 @@
   .tbtn.play.on{ background:linear-gradient(180deg,#6f9be0,#2f5da8 55%,#4d7cc2); }
   @keyframes pulse{ 50%{ filter:brightness(1.25);} }
   @media (prefers-reduced-motion: reduce){ .tbtn.rec.on{ animation:none; } }
-  .fileinfo{ font-size:13px; color:#444; width:100%; }
+  .fileinfo{ font-size:13px; color:#444; margin-top:6px; min-height:1.2em; }
   .fileinfo b{ color:#111; }
 
   /* ---- waveform sections ---- */
-  .sec-head{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:8px 2px 4px; }
+  .sec-head{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin:12px 2px 4px; }
   .sec-title{
     font-size:26px; font-weight:800; letter-spacing:.18em; color:#5a5a5a;
     text-shadow:0 1px 0 #fff,0 -1px 1px rgba(0,0,0,.35);
@@ -78,7 +78,11 @@
   @media (max-width:640px){
     #overview{ height:88px; } #zoom{ height:300px; }
     .sec-title{ font-size:21px; }
-    .tbtn{ min-width:84px; font-size:17px; padding:8px 10px; }
+    .tbtn{ min-width:64px; font-size:14px; padding:5px 10px; }
+    .buttonbar{ flex-wrap:nowrap; }
+    .buttonbar button{ flex:1 1 0; min-width:0; padding:5px 2px; font-size:14px; letter-spacing:.08em; text-indent:.08em; }
+    .scopebtn{ padding:6px 16px; font-size:15px; }
+    .app-name{ font-size:17px; }
     .sync input[type=range]{ width:96px; } .sync .fine input[type=range]{ width:70px; }
   }
 
@@ -99,7 +103,7 @@
 
   /* ---- info panel ---- */
   .info{
-    margin-top:10px; background:linear-gradient(180deg,#f7f7f7,#e3e3e3);
+    margin-top:8px; background:linear-gradient(180deg,#f7f7f7,#e3e3e3);
     border:1px solid #9a9a9a; border-radius:10px; padding:10px 16px;
     font-size:clamp(16px,3.4vw,25px); line-height:1.55; font-variant-numeric:tabular-nums;
     box-shadow:inset 0 1px 0 #fff;
@@ -126,45 +130,22 @@
 </head>
 <body>
 <div class="app">
-  <h1 class="app-name">波形の観察「振動郎」</h1>
-
-  <div class="topbar">
-    <div class="fileops">
-      <button class="smallbtn" id="openBtn" type="button">音声ファイルを開く</button>
-      <button class="smallbtn" id="saveBtn" type="button">WAVで保存</button>
-      <button class="smallbtn" id="sampleBtn" type="button">サンプル音（440Hz）</button>
-      <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
-    </div>
-    <div class="transport">
-      <button class="tbtn play" id="playBtn" type="button">再生</button>
-      <button class="tbtn stop" id="stopBtn" type="button">停止</button>
-      <button class="tbtn rec" id="recBtn" type="button">録音</button>
-    </div>
-    <div class="fileinfo" id="fileInfo"></div>
-  </div>
-
-  <div class="sec-head">
-    <span class="sec-title">全波形</span>
-    <span class="hint">クリック：その場所を拡大　／　ドラッグ：範囲を拡大</span>
-  </div>
-  <div class="wave-wrap"><canvas class="wave" id="overview" aria-label="全波形。クリックまたはドラッグで拡大する場所を指定します"></canvas></div>
-
-  <div class="sec-head">
-    <span class="sec-title">拡大波形</span>
+  <div class="scopebar">
     <button class="scopebtn" id="scopeBtn" type="button" aria-pressed="false">オシロスコープ</button>
+    <h1 class="app-name">音波形の観察</h1>
     <span class="sync">同期調整
       <label>粗<input type="range" id="syncCoarse" min="-0.9" max="0.9" step="0.01" value="0" aria-label="同期調整 粗"></label>
       <label class="fine">微<input type="range" id="syncFine" min="-0.1" max="0.1" step="0.002" value="0" aria-label="同期調整 微"></label>
     </span>
-    <span class="hint" id="zoomHint">ドラッグして1周期分を指定すると、周期と振動数を表示します</span>
+    <span class="hint" id="zoomHint">波形をドラッグして1周期分を指定すると、周期と振動数を表示します</span>
   </div>
-  <div class="wave-wrap"><canvas class="wave" id="zoom" aria-label="拡大波形。ドラッグで1周期分を指定します"></canvas></div>
+  <div class="wave-wrap"><canvas class="wave" id="zoom" aria-label="波形。ドラッグで1周期分を指定します"></canvas></div>
 
   <div class="zoombar">
     <span class="zgroup"><span class="zlabel">横</span>
       <button class="zbtn" id="hOut" type="button" aria-label="横方向を縮小">－</button>
       <button class="zbtn" id="hIn" type="button" aria-label="横方向を拡大">＋</button>
-      <span class="zval" id="hMag">1.0倍</span>
+      <span class="zval" id="hMag">—</span>
     </span>
     <span class="zgroup"><span class="zlabel">縦</span>
       <button class="zbtn" id="vOut" type="button" aria-label="縦方向を縮小">－</button>
@@ -175,9 +156,15 @@
       <button class="zbtn" id="shiftL" type="button" aria-label="表示位置を左へ">◀</button>
       <button class="zbtn" id="shiftR" type="button" aria-label="表示位置を右へ">▶</button>
     </span>
-    <input type="range" id="posSlider" min="0" max="1000" value="0" aria-label="拡大波形の表示位置">
+    <input type="range" id="posSlider" min="0" max="1000" value="0" aria-label="波形の表示位置" disabled>
     <button class="smallbtn" id="clearSel" type="button">黄色枠を消す</button>
   </div>
+
+  <div class="sec-head">
+    <span class="sec-title">全波形</span>
+    <span class="hint">クリック：その場所を拡大　／　ドラッグ：範囲を拡大</span>
+  </div>
+  <div class="wave-wrap"><canvas class="wave" id="overview" aria-label="全波形。クリックまたはドラッグで拡大する場所を指定します"></canvas></div>
 
   <div class="info" aria-live="off">
     <div class="row">
@@ -189,6 +176,17 @@
       <span>振動数 f = <span id="selF">000.000</span>Hz</span>
     </div>
   </div>
+
+  <div class="buttonbar">
+    <button class="tbtn play" id="playBtn" type="button" disabled>再生</button>
+    <button class="tbtn stop" id="stopBtn" type="button">停止</button>
+    <button class="tbtn rec" id="recBtn" type="button">録音</button>
+    <button class="smallbtn" id="saveBtn" type="button" title="WAVファイルで保存" disabled>保存</button>
+    <button class="smallbtn" id="openBtn" type="button" title="音声ファイルを開く">呼び出し</button>
+    <button class="smallbtn" id="sampleBtn" type="button" title="440Hzのサンプル音を表示">440Hz</button>
+    <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
+  </div>
+  <div class="fileinfo" id="fileInfo"></div>
 
   <div class="lower">
     <label>入力レベル <span class="meter"><div id="levelBar"></div></span></label>
@@ -203,11 +201,11 @@
   <details class="help">
     <summary>使い方</summary>
     <ol>
-      <li><b>録音</b>を押してマイクに向かって音を出し、もう一度押すと止まります。音声ファイルを開くこともできます。</li>
-      <li>上の<b>全波形</b>をクリックすると、その場所（黄色い縦線）の波形が下の<b>拡大波形</b>に表示されます。ドラッグすると、その範囲が拡大表示されます。</li>
-      <li>拡大波形の上で、波の山から次の山までなど<b>1周期分をドラッグ</b>すると、黄色枠の時間 T（周期）と振動数 f ＝ 1／T が最下段に表示されます。</li>
+      <li><b>録音</b>を押してマイクに向かって音を出し、もう一度押すと止まります。<b>呼び出し</b>で音声ファイルを開くことも、<b>440Hz</b>でサンプル音を表示することもできます。</li>
+      <li>下の<b>全波形</b>をクリックすると、その場所（黄色い縦線）の波形が上の画面に表示されます。ドラッグすると、その範囲が拡大表示されます。</li>
+      <li>上の波形の上で、波の山から次の山までなど<b>1周期分をドラッグ</b>すると、黄色枠の時間 T（周期）と振動数 f ＝ 1／T が全波形の下に表示されます。</li>
       <li><b>オシロスコープ</b>を押すとマイクの波形がリアルタイムで表示されます。波が流れて見えるときは「同期調整」の粗・微スライダーで止めてください。横の＋／－で時間軸の幅が変わります。</li>
-      <li>録音した音は<b>WAVで保存</b>でファイルに保存でき、後から開いて再生・測定できます。</li>
+      <li>録音した音は<b>保存</b>でWAVファイルに保存でき、<b>呼び出し</b>で後から開いて再生・測定できます。</li>
     </ol>
   </details>
 </div>
@@ -264,17 +262,20 @@ function makeSample(){
     for(var h=0;h<harm.length;h++) v += harm[h]*Math.sin(2*Math.PI*440*(h+1)*t + h*0.7);
     data[i] = 0.62 * env * v / 1.55;
   }
-  setAudio(data, sr, "サンプル音（440Hz）");
+  setAudio(data, sr, "440Hzサンプル音");
   cursorT = 0.8; overviewSel = null; periodSel = null;
   view.span = 0.016; view.start = 0.8 - 0.008;
   clampView(); drawAll(); updateInfo();
-  setStatus("サンプル音（440Hz）を読み込みました。全波形をクリックしたり、拡大波形で1周期分をドラッグしたりしてみてください。");
+  setStatus("440Hzのサンプル音を読み込みました。全波形をクリックしたり、上の波形で1周期分をドラッグしたりしてみてください。");
 }
 function setAudio(data, sr, name){
   audio = { data:data, sampleRate:sr, duration:data.length/sr, name:name };
   $("fileInfo").innerHTML = "<b></b>　長さ " + fmt(audio.duration,2) + " 秒　／　サンプリング周波数 " +
     (sr/1000) + " kHz";
   $("fileInfo").querySelector("b").textContent = name;
+  $("playBtn").disabled = false;
+  $("saveBtn").disabled = false;
+  $("posSlider").disabled = false;
 }
 function clampView(){
   if(!audio) return;
@@ -374,7 +375,7 @@ function drawGrid(ctx,w,h,t0,span,unitLabel){
 function drawOverview(){
   var s = fitCanvas(overview), w=s.w, h=s.h;
   drawBackground(octx,w,h);
-  if(!audio) return;
+  if(!audio){ drawGrid(octx,w,h,0,3,"sec"); return; }
   var dur = audio.duration;
   drawGrid(octx,w,h,0,dur,"sec");
   drawWave(octx,w,h,0,dur,1,"#ffffff");
@@ -403,7 +404,7 @@ function drawZoom(){
   var s = fitCanvas(zoom), w=s.w, h=s.h;
   drawBackground(zctx,w,h);
   if(scopeOn){ drawScope(w,h); return; }
-  if(!audio) return;
+  if(!audio){ drawGrid(zctx,w,h,0,view.span,"msec"); return; }
   drawGrid(zctx,w,h,view.start,view.span,"msec");
   drawWave(zctx,w,h,view.start,view.start+view.span,ampScale,"#ffffff");
   if(periodSel){
@@ -551,8 +552,8 @@ $("hIn").addEventListener("click",function(){ zoomHorizontal(0.5); });
 $("hOut").addEventListener("click",function(){ zoomHorizontal(2); });
 $("vIn").addEventListener("click",function(){ ampScale=Math.min(ampScale*1.5,20); drawZoom(); syncZoomBar(); });
 $("vOut").addEventListener("click",function(){ ampScale=Math.max(ampScale/1.5,0.1); drawZoom(); syncZoomBar(); });
-$("shiftL").addEventListener("click",function(){ view.start-=view.span*0.5; clampView(); drawAll(); });
-$("shiftR").addEventListener("click",function(){ view.start+=view.span*0.5; clampView(); drawAll(); });
+$("shiftL").addEventListener("click",function(){ if(!audio) return; view.start-=view.span*0.5; clampView(); drawAll(); });
+$("shiftR").addEventListener("click",function(){ if(!audio) return; view.start+=view.span*0.5; clampView(); drawAll(); });
 $("posSlider").addEventListener("input",function(){
   if(!audio || scopeOn) return;
   var maxStart=Math.max(audio.duration-view.span,0);
@@ -611,7 +612,7 @@ function micError(err){
   }else if(err && err.name==="NotFoundError"){
     msg="マイクが見つかりませんでした。マイクが接続されているか確認してください。";
   }else if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    msg="この表示環境ではマイクが使えません（埋め込み表示の制限の可能性があります）。このページを通常のブラウザ（Chrome・Safariなど）で直接開いてお試しください。音声ファイルを開いて測定することはできます。";
+    msg="この表示環境ではマイクが使えません（埋め込み表示の制限の可能性があります）。このページを通常のブラウザ（Chrome・Safariなど）で直接開いてお試しください。「呼び出し」で音声ファイルを開いて測定することはできます。";
   }else{
     msg="マイクを開始できませんでした（"+(err&&err.name?err.name:"不明なエラー")+"）。ブラウザの設定でマイクの許可を確認してください。";
   }
@@ -705,7 +706,7 @@ function stopRecording(){
   view.span=Math.min(0.016,audio.duration);
   view.start=cursorT-view.span/2; clampView();
   drawAll();
-  setStatus("録音しました（"+fmt(audio.duration,2)+"秒）。全波形をクリックして場所を選び、拡大波形で1周期分をドラッグしてください。「WAVで保存」で保存できます。");
+  setStatus("録音しました（"+fmt(audio.duration,2)+"秒）。全波形をクリックして場所を選び、上の波形で1周期分をドラッグしてください。「保存」でWAVファイルに保存できます。");
   releaseMicIfIdle();
 }
 
@@ -728,7 +729,7 @@ function toggleScope(on){
     cancelAnimationFrame(scopeRaf);
     $("scopeBtn").classList.remove("on");
     $("scopeBtn").setAttribute("aria-pressed","false");
-    $("zoomHint").textContent="ドラッグして1周期分を指定すると、周期と振動数を表示します";
+    $("zoomHint").textContent="波形をドラッグして1周期分を指定すると、周期と振動数を表示します";
     setStatus("");
     drawAll();
     releaseMicIfIdle();
@@ -829,7 +830,7 @@ $("saveBtn").addEventListener("click",function(){
   var now=new Date();
   function p(n){ return (n<10?"0":"")+n; }
   a.href=url;
-  a.download="shindoro_"+now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())+"_"+p(now.getHours())+p(now.getMinutes())+p(now.getSeconds())+".wav";
+  a.download="onpakei_"+now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())+"_"+p(now.getHours())+p(now.getMinutes())+p(now.getSeconds())+".wav";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); },4000);
   setStatus("WAVファイルを保存しました。");
@@ -838,7 +839,8 @@ $("sampleBtn").addEventListener("click",function(){ stopPlayback(); makeSample()
 
 /* ---------- init ---------- */
 new ResizeObserver(function(){ drawAll(); }).observe(document.querySelector(".app"));
-makeSample();
+drawAll(); updateInfo();
+setStatus("「録音」「呼び出し」「440Hz」のいずれかで音を用意してください。");
 })();
 </script>
 </body>
