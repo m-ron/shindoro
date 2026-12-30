@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>波形の観察「振動郎」</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --teal:#087a7a; --teal-dark:#055f63; --yellow:#ffe600;
+    --ink:#222; --panel:#d9d9d9;
+  }
+  html,body{ margin:0; }
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(180deg,#e8e8e8,#cfcfcf 40%,#dedede);
+    padding:10px 10px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .app{ max-width:1120px; margin:0 auto; }
+  button{ min-height:40px; font:inherit; cursor:pointer; }
+  button:disabled{ opacity:.45; cursor:default; }
+
+  /* ---- top bar ---- */
+  .app-name{
+    margin:0 2px 6px; font-size:17px; font-weight:800; letter-spacing:.08em; color:#4d4d4d;
+    text-shadow:0 1px 0 #fff;
+  }
+  .topbar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .fileops{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .smallbtn{
+    padding:6px 14px; border:1px solid #8a8a8a; border-radius:6px;
+    background:linear-gradient(180deg,#fdfdfd,#c9c9c9); font-size:14px; font-weight:600;
+    box-shadow:0 1px 2px rgba(0,0,0,.25);
+  }
+  .smallbtn:active{ background:linear-gradient(180deg,#c9c9c9,#e6e6e6); }
+  .transport{ display:flex; gap:8px; }
+  .tbtn{
+    min-width:104px; padding:8px 18px; font-size:20px; font-weight:800; letter-spacing:.35em; text-indent:.35em;
+    color:#fff; border:1px solid rgba(0,0,0,.45); border-radius:4px;
+    text-shadow:0 1px 2px rgba(0,0,0,.6); box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 4px rgba(0,0,0,.3);
+  }
+  .tbtn.play{ background:linear-gradient(180deg,#9db9e8,#5b84c9 55%,#7ea3da); }
+  .tbtn.stop{ background:linear-gradient(180deg,#f4f4f4,#9a9a9a 55%,#c4c4c4); color:#333; text-shadow:0 1px 0 #fff; }
+  .tbtn.rec { background:linear-gradient(180deg,#f2b8b8,#d96a6a 55%,#e89a9a); }
+  .tbtn.rec.on{ background:linear-gradient(180deg,#ff7b7b,#c81e1e 55%,#e04848); animation:pulse 1.1s infinite; }
+  .tbtn.play.on{ background:linear-gradient(180deg,#6f9be0,#2f5da8 55%,#4d7cc2); }
+  @keyframes pulse{ 50%{ filter:brightness(1.25);} }
+  @media (prefers-reduced-motion: reduce){ .tbtn.rec.on{ animation:none; } }
+  .fileinfo{ font-size:13px; color:#444; width:100%; }
+  .fileinfo b{ color:#111; }
+
+  /* ---- waveform sections ---- */
+  .sec-head{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:8px 2px 4px; }
+  .sec-title{
+    font-size:26px; font-weight:800; letter-spacing:.18em; color:#5a5a5a;
+    text-shadow:0 1px 0 #fff,0 -1px 1px rgba(0,0,0,.35);
+  }
+  .hint{ font-size:12.5px; color:#555; }
+  .scopebtn{
+    padding:6px 22px; font-size:17px; font-weight:800; letter-spacing:.12em; color:#222;
+    border:1px solid #777; border-radius:999px;
+    background:linear-gradient(180deg,#fdfdfd,#b5b5b5 50%,#e2e2e2);
+    box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(0,0,0,.3);
+  }
+  .scopebtn.on{ background:linear-gradient(180deg,#bfe8e8,#4fa8a8 50%,#8fd0d0); }
+  .sync{ display:flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:#444; }
+  .sync input[type=range]{ width:130px; height:32px; accent-color:#066; }
+  .sync .fine input[type=range]{ width:90px; }
+  .sync label{ display:flex; align-items:center; gap:4px; }
+
+  .wave-wrap{ border:1px solid #6f6f6f; box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 1px 3px rgba(0,0,0,.3); background:var(--teal-dark); }
+  canvas.wave{ display:block; width:100%; touch-action:none; cursor:crosshair; }
+  #overview{ height:104px; }
+  #zoom{ height:392px; }
+  @media (max-width:640px){
+    #overview{ height:88px; } #zoom{ height:300px; }
+    .sec-title{ font-size:21px; }
+    .tbtn{ min-width:84px; font-size:17px; padding:8px 10px; }
+    .sync input[type=range]{ width:96px; } .sync .fine input[type=range]{ width:70px; }
+  }
+
+  /* ---- zoom controls ---- */
+  .zoombar{
+    display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;
+    background:linear-gradient(180deg,#e2e2e2,#c6c6c6); border:1px solid #9a9a9a; border-top:none;
+    padding:6px 10px; font-size:14px;
+  }
+  .zgroup{ display:flex; align-items:center; gap:4px; }
+  .zbtn{
+    min-width:40px; padding:4px 8px; font-size:16px; font-weight:700;
+    border:1px solid #8a8a8a; border-radius:5px; background:linear-gradient(180deg,#fdfdfd,#c9c9c9);
+  }
+  .zval{ min-width:74px; text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+  .zlabel{ color:#444; font-weight:600; }
+  #posSlider{ flex:1 1 160px; height:32px; accent-color:#066; }
+
+  /* ---- info panel ---- */
+  .info{
+    margin-top:10px; background:linear-gradient(180deg,#f7f7f7,#e3e3e3);
+    border:1px solid #9a9a9a; border-radius:10px; padding:10px 16px;
+    font-size:clamp(16px,3.4vw,25px); line-height:1.55; font-variant-numeric:tabular-nums;
+    box-shadow:inset 0 1px 0 #fff;
+  }
+  .info .row{ display:flex; flex-wrap:wrap; gap:4px 34px; }
+  .info .lab{ font-weight:700; }
+  .info .sub{ font-size:.62em; color:#555; }
+
+  /* ---- lower controls / status ---- */
+  .lower{ display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; margin-top:10px; font-size:14px; }
+  .lower label{ display:flex; align-items:center; gap:6px; font-weight:600; color:#444; }
+  .lower input[type=range]{ width:110px; height:32px; accent-color:#066; }
+  .meter{ width:130px; height:14px; background:#9db8b8; border:1px solid #777; border-radius:3px; overflow:hidden; }
+  .meter > div{ height:100%; width:0%; background:linear-gradient(90deg,#2e9e4f 70%,#e6c200 88%,#d33); transition:width .06s linear; }
+  .status{ margin-top:8px; font-size:14px; min-height:1.4em; color:#333; }
+  .status.err{
+    background:#fff3f3; border:1px solid #d88; border-radius:8px; padding:10px 14px; color:#7a1414; line-height:1.6;
+  }
+  .micnote{ margin-top:4px; font-size:12.5px; color:#555; line-height:1.6; }
+  details.help{ margin-top:12px; background:rgba(255,255,255,.55); border:1px solid #aaa; border-radius:8px; padding:8px 14px; font-size:14px; line-height:1.75; }
+  details.help summary{ cursor:pointer; font-weight:700; min-height:32px; display:flex; align-items:center; }
+  details.help ol{ margin:4px 0 8px; padding-left:1.4em; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1 class="app-name">波形の観察「振動郎」</h1>
+
+  <div class="topbar">
+    <div class="fileops">
+      <button class="smallbtn" id="openBtn" type="button">音声ファイルを開く</button>
+      <button class="smallbtn" id="saveBtn" type="button">WAVで保存</button>
+      <button class="smallbtn" id="sampleBtn" type="button">サンプル音（440Hz）</button>
+      <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
+    </div>
+    <div class="transport">
+      <button class="tbtn play" id="playBtn" type="button">再生</button>
+      <button class="tbtn stop" id="stopBtn" type="button">停止</button>
+      <button class="tbtn rec" id="recBtn" type="button">録音</button>
+    </div>
+    <div class="fileinfo" id="fileInfo"></div>
+  </div>
+
+  <div class="sec-head">
+    <span class="sec-title">全波形</span>
+    <span class="hint">クリック：その場所を拡大　／　ドラッグ：範囲を拡大</span>
+  </div>
+  <div class="wave-wrap"><canvas class="wave" id="overview" aria-label="全波形。クリックまたはドラッグで拡大する場所を指定します"></canvas></div>
+
+  <div class="sec-head">
+    <span class="sec-title">拡大波形</span>
+    <button class="scopebtn" id="scopeBtn" type="button" aria-pressed="false">オシロスコープ</button>
+    <span class="sync">同期調整
+      <label>粗<input type="range" id="syncCoarse" min="-0.9" max="0.9" step="0.01" value="0" aria-label="同期調整 粗"></label>
+      <label class="fine">微<input type="range" id="syncFine" min="-0.1" max="0.1" step="0.002" value="0" aria-label="同期調整 微"></label>
+    </span>
+    <span class="hint" id="zoomHint">ドラッグして1周期分を指定すると、周期と振動数を表示します</span>
+  </div>
+  <div class="wave-wrap"><canvas class="wave" id="zoom" aria-label="拡大波形。ドラッグで1周期分を指定します"></canvas></div>
+
+  <div class="zoombar">
+    <span class="zgroup"><span class="zlabel">横</span>
+      <button class="zbtn" id="hOut" type="button" aria-label="横方向を縮小">－</button>
+      <button class="zbtn" id="hIn" type="button" aria-label="横方向を拡大">＋</button>
+      <span class="zval" id="hMag">1.0倍</span>
+    </span>
+    <span class="zgroup"><span class="zlabel">縦</span>
+      <button class="zbtn" id="vOut" type="button" aria-label="縦方向を縮小">－</button>
+      <button class="zbtn" id="vIn" type="button" aria-label="縦方向を拡大">＋</button>
+      <span class="zval" id="vMag">1.0倍</span>
+    </span>
+    <span class="zgroup">
+      <button class="zbtn" id="shiftL" type="button" aria-label="表示位置を左へ">◀</button>
+      <button class="zbtn" id="shiftR" type="button" aria-label="表示位置を右へ">▶</button>
+    </span>
+    <input type="range" id="posSlider" min="0" max="1000" value="0" aria-label="拡大波形の表示位置">
+    <button class="smallbtn" id="clearSel" type="button">黄色枠を消す</button>
+  </div>
+
+  <div class="info" aria-live="off">
+    <div class="row">
+      <span><span class="lab">位置情報：</span>横X = <span id="posX">0.0000000</span>秒</span>
+      <span>縦Y = <span id="posY">0</span></span>
+    </div>
+    <div class="row">
+      <span><span class="lab">黄色枠内：</span>時間 T = <span id="selT">0.0000000</span>秒 <span class="sub" id="selTms"></span></span>
+      <span>振動数 f = <span id="selF">000.000</span>Hz</span>
+    </div>
+  </div>
+
+  <div class="lower">
+    <label>入力レベル <span class="meter"><div id="levelBar"></div></span></label>
+    <label>入力ゲイン <input type="range" id="inGain" min="0" max="2" step="0.05" value="1"></label>
+    <label>出力音量 <input type="range" id="outGain" min="0" max="1" step="0.05" value="0.9"></label>
+    <span id="recTime" style="font-weight:700;color:#b00"></span>
+  </div>
+
+  <div class="status" id="status"></div>
+  <p class="micnote">録音とオシロスコープではマイクを使います。ボタンを押すとブラウザがマイクの使用許可を求めるので「許可」してください。埋め込み表示（アプリ内ブラウザなど）ではマイクが使えないことがあります。その場合は、このページを通常のブラウザ（Chrome・Safariなど）で直接開いてお試しください。</p>
+
+  <details class="help">
+    <summary>使い方</summary>
+    <ol>
+      <li><b>録音</b>を押してマイクに向かって音を出し、もう一度押すと止まります。音声ファイルを開くこともできます。</li>
+      <li>上の<b>全波形</b>をクリックすると、その場所（黄色い縦線）の波形が下の<b>拡大波形</b>に表示されます。ドラッグすると、その範囲が拡大表示されます。</li>
+      <li>拡大波形の上で、波の山から次の山までなど<b>1周期分をドラッグ</b>すると、黄色枠の時間 T（周期）と振動数 f ＝ 1／T が最下段に表示されます。</li>
+      <li><b>オシロスコープ</b>を押すとマイクの波形がリアルタイムで表示されます。波が流れて見えるときは「同期調整」の粗・微スライダーで止めてください。横の＋／－で時間軸の幅が変わります。</li>
+      <li>録音した音は<b>WAVで保存</b>でファイルに保存でき、後から開いて再生・測定できます。</li>
+    </ol>
+  </details>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var overview = $("overview"), zoom = $("zoom");
+var octx = overview.getContext("2d"), zctx = zoom.getContext("2d");
+
+/* ---------- state ---------- */
+var audio = null;            // {data:Float32Array, sampleRate, duration, name}
+var view = { start:0, span:0.016 };   // zoom window (seconds)
+var cursorT = null;          // yellow line on overview
+var overviewSel = null;      // {a,b} drag range on overview
+var periodSel = null;        // {a,b} yellow frame on zoom (absolute sec)
+var ampScale = 1;
+var actx = null, masterGain = null;
+var playSrc = null, playStartCtx = 0, playOffset = 0, playEnd = 0, playRaf = 0;
+var mic = null;              // {stream, source, analyser, gain}
+var scopeOn = false, scopeRaf = 0, scopeSpan = 0.016;
+var recording = false, recChunks = [], recNode = null, recStart = 0, recTimer = 0;
+var levelRaf = 0;
+
+function ensureCtx(){
+  if(!actx){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    actx = new AC();
+    masterGain = actx.createGain();
+    masterGain.gain.value = parseFloat($("outGain").value);
+    masterGain.connect(actx.destination);
+  }
+  if(actx.state === "suspended") actx.resume();
+  return actx;
+}
+function setStatus(msg, isErr){
+  var s = $("status");
+  s.textContent = msg || "";
+  s.className = "status" + (isErr ? " err" : "");
+}
+function fmt(n, d){ return n.toFixed(d); }
+
+/* ---------- sample sound: 440 Hz harmonic tone ---------- */
+function makeSample(){
+  var sr = 44100, dur = 3, n = Math.floor(sr*dur);
+  var data = new Float32Array(n);
+  var harm = [1, 0.55, 0.30, 0.14, 0.06];
+  for(var i=0;i<n;i++){
+    var t = i/sr, env = 0;
+    if(t>0.25 && t<1.45) env = Math.min(1,(t-0.25)/0.06) * Math.min(1,(1.45-t)/0.10);
+    if(t>1.65 && t<2.80) env = Math.min(1,(t-1.65)/0.06) * Math.min(1,(2.80-t)/0.12);
+    var v = 0;
+    for(var h=0;h<harm.length;h++) v += harm[h]*Math.sin(2*Math.PI*440*(h+1)*t + h*0.7);
+    data[i] = 0.62 * env * v / 1.55;
+  }
+  setAudio(data, sr, "サンプル音（440Hz）");
+  cursorT = 0.8; overviewSel = null; periodSel = null;
+  view.span = 0.016; view.start = 0.8 - 0.008;
+  clampView(); drawAll(); updateInfo();
+  setStatus("サンプル音（440Hz）を読み込みました。全波形をクリックしたり、拡大波形で1周期分をドラッグしたりしてみてください。");
+}
+function setAudio(data, sr, name){
+  audio = { data:data, sampleRate:sr, duration:data.length/sr, name:name };
+  $("fileInfo").innerHTML = "<b></b>　長さ " + fmt(audio.duration,2) + " 秒　／　サンプリング周波数 " +
+    (sr/1000) + " kHz";
+  $("fileInfo").querySelector("b").textContent = name;
+}
+function clampView(){
+  if(!audio) return;
+  view.span = Math.max(0.0002, Math.min(view.span, audio.duration));
+  view.start = Math.max(0, Math.min(view.start, audio.duration - view.span));
+}
+
+/* ---------- canvas sizing ---------- */
+function fitCanvas(cv){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = cv.clientWidth, h = cv.clientHeight;
+  if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  }
+  var ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return { w:w, h:h };
+}
+function niceStep(range, target){
+  var raw = range/target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  var norm = raw/mag;
+  var step = norm<1.5?1 : norm<3.5?2 : norm<7.5?5 : 10;
+  return step*mag;
+}
+var TOP = 20; // axis label band height
+
+function drawBackground(ctx,w,h){
+  var g = ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,"#0a8585"); g.addColorStop(1,"#066b6e");
+  ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+}
+/* waveform columns/polyline for [t0,t1] mapped to full width; color fn optional */
+function drawWave(ctx,w,h,t0,t1,amp,color){
+  if(!audio) return;
+  var data = audio.data, sr = audio.sampleRate;
+  var i0 = Math.max(0, Math.floor(t0*sr)), i1 = Math.min(data.length-1, Math.ceil(t1*sr));
+  if(i1<=i0) return;
+  var midY = TOP + (h-TOP)/2, half = (h-TOP)/2 - 4;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.4;
+  var perPx = (i1-i0)/w;
+  ctx.beginPath();
+  if(perPx > 3){
+    for(var x=0;x<w;x++){
+      var a = i0 + Math.floor(x*perPx), b = Math.min(i1, i0 + Math.floor((x+1)*perPx));
+      var mn = 1, mx = -1;
+      for(var i=a;i<=b;i++){ var v=data[i]; if(v<mn)mn=v; if(v>mx)mx=v; }
+      var y1 = midY - mx*amp*half, y2 = midY - mn*amp*half;
+      ctx.moveTo(x+0.5, y1); ctx.lineTo(x+0.5, Math.max(y2, y1+1));
+    }
+    ctx.stroke();
+  }else{
+    for(var j=i0;j<=i1;j++){
+      var x2 = (j-i0)/(i1-i0)*w;
+      var y = midY - data[j]*amp*half;
+      if(j===i0) ctx.moveTo(x2,y); else ctx.lineTo(x2,y);
+    }
+    ctx.stroke();
+  }
+}
+function drawGrid(ctx,w,h,t0,span,unitLabel){
+  var midY = TOP + (h-TOP)/2, half = (h-TOP)/2 - 4;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1;
+  ctx.setLineDash([4,4]);
+  var step = niceStep(span, 7);
+  ctx.fillStyle = "#eaffea"; ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+  var first = Math.ceil(0/step)*step;
+  for(var t=first; t<=span+1e-12; t+=step){
+    var x = t/span*w;
+    ctx.beginPath(); ctx.moveTo(x,TOP); ctx.lineTo(x,h); ctx.stroke();
+    var lab = unitLabel==="msec" ? fmt(t*1000, step*1000<1?1:0) : fmt(t, step<1?1:0);
+    if(x < w-44) ctx.fillText(lab, Math.max(x,14), 14);
+  }
+  ctx.textAlign = "right";
+  ctx.fillText(unitLabel, w-4, 14);
+  ctx.textAlign = "center";
+  // horizontal dashed lines
+  [-1,-0.5,0.5,1].forEach(function(f){
+    var y = midY - f*half;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  // zero line with orange ticks (like the original)
+  ctx.strokeStyle = "rgba(255,255,255,.8)";
+  ctx.beginPath(); ctx.moveTo(0,midY); ctx.lineTo(w,midY); ctx.stroke();
+  ctx.strokeStyle = "#ffb020"; ctx.lineWidth = 1;
+  var tickStep = step/5;
+  ctx.beginPath();
+  for(var tt=0; tt<=span+1e-12; tt+=tickStep){
+    var tx = tt/span*w;
+    ctx.moveTo(tx, midY-4); ctx.lineTo(tx, midY+4);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOverview(){
+  var s = fitCanvas(overview), w=s.w, h=s.h;
+  drawBackground(octx,w,h);
+  if(!audio) return;
+  var dur = audio.duration;
+  drawGrid(octx,w,h,0,dur,"sec");
+  drawWave(octx,w,h,0,dur,1,"#ffffff");
+  // selection band
+  if(overviewSel){
+    var x1 = overviewSel.a/dur*w, x2 = overviewSel.b/dur*w;
+    octx.fillStyle = "rgba(255,230,0,.92)";
+    octx.fillRect(x1,TOP,x2-x1,h-TOP);
+    octx.save(); octx.beginPath(); octx.rect(x1,TOP,x2-x1,h-TOP); octx.clip();
+    drawWave(octx,w,h,0,dur,1,"#111111"); octx.restore();
+  }
+  if(cursorT!==null){
+    var cx = cursorT/dur*w;
+    octx.strokeStyle = "#ffe600"; octx.lineWidth = 2;
+    octx.beginPath(); octx.moveTo(cx,TOP-4); octx.lineTo(cx,h); octx.stroke();
+  }
+  // zoom window frame (when no explicit selection)
+  if(!overviewSel && view.span < dur*0.98){
+    var zx1 = view.start/dur*w, zx2 = (view.start+view.span)/dur*w;
+    octx.strokeStyle = "rgba(255,230,0,.75)"; octx.lineWidth = 1.5;
+    octx.strokeRect(zx1, TOP+1, Math.max(zx2-zx1,2), h-TOP-2);
+  }
+  drawPlayhead(octx,w,h,0,dur);
+}
+function drawZoom(){
+  var s = fitCanvas(zoom), w=s.w, h=s.h;
+  drawBackground(zctx,w,h);
+  if(scopeOn){ drawScope(w,h); return; }
+  if(!audio) return;
+  drawGrid(zctx,w,h,view.start,view.span,"msec");
+  drawWave(zctx,w,h,view.start,view.start+view.span,ampScale,"#ffffff");
+  if(periodSel){
+    var x1=(periodSel.a-view.start)/view.span*w, x2=(periodSel.b-view.start)/view.span*w;
+    if(x2>0 && x1<w){
+      zctx.fillStyle="rgba(255,230,0,.92)";
+      zctx.fillRect(Math.max(x1,0),TOP,Math.min(x2,w)-Math.max(x1,0),h-TOP);
+      zctx.save(); zctx.beginPath();
+      zctx.rect(Math.max(x1,0),TOP,Math.min(x2,w)-Math.max(x1,0),h-TOP); zctx.clip();
+      drawWave(zctx,w,h,view.start,view.start+view.span,ampScale,"#111111");
+      zctx.restore();
+    }
+  }
+  drawPlayhead(zctx,w,h,view.start,view.span);
+  // absolute start label
+  zctx.fillStyle="rgba(234,255,234,.9)"; zctx.font="11px sans-serif"; zctx.textAlign="left";
+  zctx.fillText("開始 " + fmt(view.start,4) + " 秒", 6, h-6);
+}
+function playheadTime(){
+  if(!playSrc) return null;
+  return playOffset + (actx.currentTime - playStartCtx);
+}
+function drawPlayhead(ctx,w,h,t0,span){
+  var t = playheadTime();
+  if(t===null || t<t0 || t>t0+span) return;
+  var x=(t-t0)/span*w;
+  ctx.strokeStyle="#ff7043"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x,TOP); ctx.lineTo(x,h); ctx.stroke();
+}
+function drawAll(){ drawOverview(); drawZoom(); syncZoomBar(); }
+function syncZoomBar(){
+  var span = scopeOn ? scopeSpan : view.span;
+  $("hMag").textContent = audio ? fmt(audio.duration/span,1)+"倍" : "—";
+  $("vMag").textContent = fmt(ampScale,1)+"倍";
+  if(audio && !scopeOn){
+    var maxStart = Math.max(audio.duration-view.span, 0);
+    $("posSlider").value = maxStart>0 ? Math.round(view.start/maxStart*1000) : 0;
+  }
+}
+function updateInfo(){
+  if(periodSel){
+    var T = Math.abs(periodSel.b-periodSel.a);
+    $("selT").textContent = fmt(T,7);
+    $("selTms").textContent = "("+fmt(T*1000,3)+" msec)";
+    $("selF").textContent = T>0 ? fmt(1/T,3) : "000.000";
+  }else{
+    $("selT").textContent = "0.0000000";
+    $("selTms").textContent = "";
+    $("selF").textContent = "000.000";
+  }
+}
+function setPosInfo(tSec, amp){
+  $("posX").textContent = fmt(Math.max(tSec,0),7);
+  $("posY").textContent = String(Math.round(amp*127));
+}
+
+/* ---------- pointer interaction ---------- */
+function canvasPos(cv,e){
+  var r = cv.getBoundingClientRect();
+  return { x:e.clientX-r.left, y:e.clientY-r.top, w:r.width, h:r.height };
+}
+function ampAtY(y,h){
+  var midY = TOP+(h-TOP)/2, half=(h-TOP)/2-4;
+  return (midY-y)/(half*ampScale);
+}
+function attachDrag(cv, handlers){
+  var start=null;
+  cv.addEventListener("pointerdown",function(e){
+    cv.setPointerCapture(e.pointerId);
+    start = canvasPos(cv,e); start.moved=false;
+    handlers.down && handlers.down(start,e);
+  });
+  cv.addEventListener("pointermove",function(e){
+    var p = canvasPos(cv,e);
+    handlers.hover && handlers.hover(p,e);
+    if(start){
+      if(Math.abs(p.x-start.x)>4) start.moved=true;
+      if(start.moved) handlers.drag && handlers.drag(start,p,e);
+    }
+  });
+  function end(e){
+    if(!start) return;
+    var p = canvasPos(cv,e);
+    if(start.moved) handlers.dragEnd && handlers.dragEnd(start,p,e);
+    else handlers.click && handlers.click(p,e);
+    start=null;
+  }
+  cv.addEventListener("pointerup",end);
+  cv.addEventListener("pointercancel",function(){ start=null; });
+}
+attachDrag(overview,{
+  hover:function(p){ if(audio) setPosInfo(p.x/p.w*audio.duration, ampAtY(p.y,p.h)); },
+  drag:function(s,p){
+    if(!audio) return;
+    var a=Math.min(s.x,p.x)/p.w*audio.duration, b=Math.max(s.x,p.x)/p.w*audio.duration;
+    overviewSel={a:a,b:b}; cursorT=null;
+    view.start=a; view.span=Math.max(b-a,0.0002); clampView();
+    drawAll();
+  },
+  click:function(p){
+    if(!audio) return;
+    var t=p.x/p.w*audio.duration;
+    cursorT=t; overviewSel=null;
+    view.span=Math.min(0.016,audio.duration);
+    view.start=t-view.span/2; clampView();
+    drawAll();
+  }
+});
+attachDrag(zoom,{
+  hover:function(p){
+    if(scopeOn){ setPosInfo(p.x/p.w*scopeSpan, ampAtY(p.y,p.h)); return; }
+    if(audio) setPosInfo(view.start+p.x/p.w*view.span, ampAtY(p.y,p.h));
+  },
+  drag:function(s,p){
+    if(scopeOn || !audio) return;
+    var a=view.start+Math.min(s.x,p.x)/p.w*view.span;
+    var b=view.start+Math.max(s.x,p.x)/p.w*view.span;
+    periodSel={a:a,b:b};
+    drawZoom(); updateInfo();
+  },
+  click:function(p){
+    if(scopeOn || !audio) return;
+    cursorT = view.start + p.x/p.w*view.span;
+    drawOverview();
+  }
+});
+zoom.addEventListener("wheel",function(e){
+  e.preventDefault();
+  zoomHorizontal(e.deltaY<0 ? 0.8 : 1.25);
+},{passive:false});
+
+/* ---------- zoom controls ---------- */
+function zoomHorizontal(factor){
+  if(scopeOn){
+    scopeSpan = Math.max(0.0005, Math.min(scopeSpan*factor, 0.5));
+    syncZoomBar(); return;
+  }
+  if(!audio) return;
+  var center = view.start + view.span/2;
+  view.span *= factor; clampView();
+  view.start = center - view.span/2; clampView();
+  drawAll();
+}
+$("hIn").addEventListener("click",function(){ zoomHorizontal(0.5); });
+$("hOut").addEventListener("click",function(){ zoomHorizontal(2); });
+$("vIn").addEventListener("click",function(){ ampScale=Math.min(ampScale*1.5,20); drawZoom(); syncZoomBar(); });
+$("vOut").addEventListener("click",function(){ ampScale=Math.max(ampScale/1.5,0.1); drawZoom(); syncZoomBar(); });
+$("shiftL").addEventListener("click",function(){ view.start-=view.span*0.5; clampView(); drawAll(); });
+$("shiftR").addEventListener("click",function(){ view.start+=view.span*0.5; clampView(); drawAll(); });
+$("posSlider").addEventListener("input",function(){
+  if(!audio || scopeOn) return;
+  var maxStart=Math.max(audio.duration-view.span,0);
+  view.start = this.value/1000*maxStart;
+  drawOverview(); drawZoom();
+});
+$("clearSel").addEventListener("click",function(){
+  periodSel=null; overviewSel=null; updateInfo(); drawAll();
+});
+
+/* ---------- playback ---------- */
+function stopPlayback(){
+  if(playSrc){ try{ playSrc.onended=null; playSrc.stop(); }catch(e){} playSrc=null; }
+  cancelAnimationFrame(playRaf);
+  $("playBtn").classList.remove("on");
+  drawAll();
+}
+$("playBtn").addEventListener("click",function(){
+  if(!audio) return;
+  ensureCtx();
+  stopPlayback();
+  var buf = actx.createBuffer(1, audio.data.length, audio.sampleRate);
+  buf.copyToChannel(audio.data,0);
+  var src = actx.createBufferSource(); src.buffer=buf;
+  src.connect(masterGain);
+  var from=0, dur=audio.duration;
+  if(overviewSel && overviewSel.b-overviewSel.a>0.01){
+    from=overviewSel.a; dur=overviewSel.b-overviewSel.a;
+    setStatus("全波形で選択した範囲を再生しています。");
+  }else setStatus("再生中…");
+  playSrc=src; playOffset=from; playStartCtx=actx.currentTime; playEnd=from+dur;
+  src.onended=function(){ if(playSrc===src){ playSrc=null; $("playBtn").classList.remove("on"); drawAll(); setStatus(""); } };
+  src.start(0,from,dur);
+  $("playBtn").classList.add("on");
+  (function tick(){
+    if(!playSrc) return;
+    var t=playheadTime();
+    if(t>view.start+view.span && t<audio.duration){ view.start=t; clampView(); }
+    drawOverview(); drawZoom(); syncZoomBar();
+    playRaf=requestAnimationFrame(tick);
+  })();
+});
+$("stopBtn").addEventListener("click",function(){
+  stopPlayback(); setStatus("");
+  if(scopeOn) toggleScope(false);
+});
+$("outGain").addEventListener("input",function(){
+  if(masterGain) masterGain.gain.value=parseFloat(this.value);
+});
+
+/* ---------- microphone ---------- */
+function micError(err){
+  var msg;
+  if(err && (err.name==="NotAllowedError" || err.name==="SecurityError")){
+    msg="マイクの使用が許可されませんでした。アドレスバーの鍵マーク（またはサイトの設定）からマイクを「許可」にして、もう一度お試しください。埋め込み表示で開いている場合はマイクが使えないことがあるので、このページを通常のブラウザで直接開いてください。";
+  }else if(err && err.name==="NotFoundError"){
+    msg="マイクが見つかりませんでした。マイクが接続されているか確認してください。";
+  }else if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    msg="この表示環境ではマイクが使えません（埋め込み表示の制限の可能性があります）。このページを通常のブラウザ（Chrome・Safariなど）で直接開いてお試しください。音声ファイルを開いて測定することはできます。";
+  }else{
+    msg="マイクを開始できませんでした（"+(err&&err.name?err.name:"不明なエラー")+"）。ブラウザの設定でマイクの許可を確認してください。";
+  }
+  setStatus(msg,true);
+}
+function ensureMic(){
+  if(mic) { ensureCtx(); return Promise.resolve(mic); }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    return Promise.reject(new Error("no-media-devices"));
+  }
+  ensureCtx();
+  return navigator.mediaDevices.getUserMedia({
+    audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+  }).then(function(stream){
+    var source=actx.createMediaStreamSource(stream);
+    var gain=actx.createGain(); gain.gain.value=parseFloat($("inGain").value);
+    var analyser=actx.createAnalyser(); analyser.fftSize=8192;
+    source.connect(gain); gain.connect(analyser);
+    mic={ stream:stream, source:source, gain:gain, analyser:analyser };
+    startLevelMeter();
+    return mic;
+  });
+}
+function releaseMicIfIdle(){
+  if(mic && !scopeOn && !recording){
+    mic.stream.getTracks().forEach(function(t){ t.stop(); });
+    try{ mic.source.disconnect(); }catch(e){}
+    mic=null;
+    $("levelBar").style.width="0%";
+  }
+}
+$("inGain").addEventListener("input",function(){
+  if(mic) mic.gain.gain.value=parseFloat(this.value);
+});
+function startLevelMeter(){
+  cancelAnimationFrame(levelRaf);
+  var buf=new Float32Array(2048);
+  (function tick(){
+    if(!mic) return;
+    mic.analyser.getFloatTimeDomainData(buf);
+    var peak=0;
+    for(var i=0;i<buf.length;i++){ var a=Math.abs(buf[i]); if(a>peak)peak=a; }
+    $("levelBar").style.width=Math.min(peak*100,100)+"%";
+    levelRaf=requestAnimationFrame(tick);
+  })();
+}
+
+/* ---------- recording ---------- */
+$("recBtn").addEventListener("click",function(){
+  if(recording){ stopRecording(); return; }
+  ensureMic().then(function(m){
+    stopPlayback();
+    recChunks=[]; recording=true; recStart=performance.now();
+    var node=actx.createScriptProcessor(4096,1,1);
+    var mute=actx.createGain(); mute.gain.value=0;
+    node.onaudioprocess=function(ev){
+      if(!recording) return;
+      recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+    };
+    m.gain.connect(node); node.connect(mute); mute.connect(actx.destination);
+    recNode={node:node,mute:mute};
+    $("recBtn").classList.add("on"); $("recBtn").textContent="停止";
+    setStatus("録音中… もう一度「停止」を押すと終わります。");
+    recTimer=setInterval(function(){
+      var sec=(performance.now()-recStart)/1000;
+      $("recTime").textContent="● "+fmt(sec,1)+" 秒";
+      if(sec>=120) stopRecording();
+    },100);
+  }).catch(micError);
+});
+function stopRecording(){
+  if(!recording) return;
+  recording=false;
+  clearInterval(recTimer); $("recTime").textContent="";
+  if(recNode){ try{ recNode.node.disconnect(); recNode.mute.disconnect(); }catch(e){} recNode=null; }
+  $("recBtn").classList.remove("on"); $("recBtn").textContent="録音";
+  var total=0; recChunks.forEach(function(c){ total+=c.length; });
+  if(total<actx.sampleRate*0.05){
+    setStatus("録音が短すぎました。もう一度お試しください。",true);
+    releaseMicIfIdle(); return;
+  }
+  var data=new Float32Array(total), off=0;
+  recChunks.forEach(function(c){ data.set(c,off); off+=c.length; });
+  recChunks=[];
+  setAudio(data, actx.sampleRate, "録音した音");
+  periodSel=null; overviewSel=null; updateInfo();
+  // center zoom on the loudest point
+  var peakI=0, peak=0;
+  for(var i=0;i<data.length;i+=4){ var a=Math.abs(data[i]); if(a>peak){peak=a;peakI=i;} }
+  cursorT=peakI/actx.sampleRate;
+  view.span=Math.min(0.016,audio.duration);
+  view.start=cursorT-view.span/2; clampView();
+  drawAll();
+  setStatus("録音しました（"+fmt(audio.duration,2)+"秒）。全波形をクリックして場所を選び、拡大波形で1周期分をドラッグしてください。「WAVで保存」で保存できます。");
+  releaseMicIfIdle();
+}
+
+/* ---------- oscilloscope ---------- */
+function toggleScope(on){
+  if(on===scopeOn) return;
+  if(on){
+    ensureMic().then(function(){
+      scopeOn=true;
+      scopeSpan=Math.max(0.001,Math.min(view.span,0.1));
+      $("scopeBtn").classList.add("on");
+      $("scopeBtn").setAttribute("aria-pressed","true");
+      $("zoomHint").textContent="マイクの波形をリアルタイム表示中。同期調整で波を止め、横＋／－で時間軸を変えられます";
+      setStatus("オシロスコープ表示中。マイクに向かって音を出してください。");
+      syncZoomBar();
+      (function tick(){ if(!scopeOn) return; drawZoom(); scopeRaf=requestAnimationFrame(tick); })();
+    }).catch(micError);
+  }else{
+    scopeOn=false;
+    cancelAnimationFrame(scopeRaf);
+    $("scopeBtn").classList.remove("on");
+    $("scopeBtn").setAttribute("aria-pressed","false");
+    $("zoomHint").textContent="ドラッグして1周期分を指定すると、周期と振動数を表示します";
+    setStatus("");
+    drawAll();
+    releaseMicIfIdle();
+  }
+}
+$("scopeBtn").addEventListener("click",function(){ toggleScope(!scopeOn); });
+
+function drawScope(w,h){
+  drawGrid(zctx,w,h,0,scopeSpan,"msec");
+  if(!mic) return;
+  var buf=new Float32Array(mic.analyser.fftSize);
+  mic.analyser.getFloatTimeDomainData(buf);
+  var sr=actx.sampleRate;
+  var spanSamples=Math.min(Math.floor(scopeSpan*sr), buf.length-2);
+  var thr=parseFloat($("syncCoarse").value)+parseFloat($("syncFine").value);
+  // rising-edge trigger search in the middle portion
+  var startIdx=Math.floor((buf.length-spanSamples)/2);
+  var lo=Math.floor(buf.length*0.15), hi=Math.floor(buf.length*0.85)-spanSamples;
+  for(var i=Math.max(lo,1); i<hi; i++){
+    if(buf[i-1]<thr && buf[i]>=thr){ startIdx=Math.max(0,i-Math.floor(spanSamples*0.1)); break; }
+  }
+  var midY=TOP+(h-TOP)/2, half=(h-TOP)/2-4;
+  // trigger level line
+  zctx.strokeStyle="rgba(255,230,0,.8)"; zctx.setLineDash([6,4]); zctx.lineWidth=1;
+  var ty=midY-thr*ampScale*half;
+  zctx.beginPath(); zctx.moveTo(0,ty); zctx.lineTo(w,ty); zctx.stroke();
+  zctx.setLineDash([]);
+  zctx.fillStyle="#ffe600"; zctx.font="11px sans-serif"; zctx.textAlign="right";
+  zctx.fillText("同期レベル", w-6, Math.max(ty-4,TOP+10));
+  // waveform
+  zctx.strokeStyle="#ffffff"; zctx.lineWidth=1.6; zctx.beginPath();
+  var perPx=spanSamples/w;
+  if(perPx>3){
+    for(var x=0;x<w;x++){
+      var a=startIdx+Math.floor(x*perPx), b=startIdx+Math.floor((x+1)*perPx);
+      var mn=1,mx=-1;
+      for(var j=a;j<b && j<buf.length;j++){ var v=buf[j]; if(v<mn)mn=v; if(v>mx)mx=v; }
+      zctx.moveTo(x+0.5,midY-mx*ampScale*half);
+      zctx.lineTo(x+0.5,Math.max(midY-mn*ampScale*half,midY-mx*ampScale*half+1));
+    }
+  }else{
+    for(var k=0;k<spanSamples;k++){
+      var x2=k/spanSamples*w, y=midY-buf[startIdx+k]*ampScale*half;
+      if(k===0) zctx.moveTo(x2,y); else zctx.lineTo(x2,y);
+    }
+  }
+  zctx.stroke();
+  zctx.fillStyle="rgba(234,255,234,.9)"; zctx.font="11px sans-serif"; zctx.textAlign="left";
+  zctx.fillText("表示幅 "+fmt(scopeSpan*1000,1)+" msec", 6, h-6);
+}
+
+/* ---------- file open / save ---------- */
+$("openBtn").addEventListener("click",function(){ $("fileInput").click(); });
+$("fileInput").addEventListener("change",function(){
+  var f=this.files && this.files[0];
+  this.value="";
+  if(!f) return;
+  ensureCtx();
+  f.arrayBuffer().then(function(ab){ return actx.decodeAudioData(ab); })
+  .then(function(buf){
+    var n=buf.length, data=new Float32Array(n);
+    for(var ch=0;ch<buf.numberOfChannels;ch++){
+      var d=buf.getChannelData(ch);
+      for(var i=0;i<n;i++) data[i]+=d[i]/buf.numberOfChannels;
+    }
+    stopPlayback();
+    setAudio(data, buf.sampleRate, f.name);
+    periodSel=null; overviewSel=null; updateInfo();
+    var peakI=0,peak=0;
+    for(var j=0;j<n;j+=4){ var a=Math.abs(data[j]); if(a>peak){peak=a;peakI=j;} }
+    cursorT=peakI/buf.sampleRate;
+    view.span=Math.min(0.016,audio.duration);
+    view.start=cursorT-view.span/2; clampView();
+    drawAll();
+    setStatus("「"+f.name+"」を読み込みました（"+fmt(audio.duration,2)+"秒）。");
+  }).catch(function(){
+    setStatus("この音声ファイルを開けませんでした。WAV・MP3・M4Aなどの音声ファイルをお試しください。",true);
+  });
+});
+function encodeWav(data,sr){
+  var buffer=new ArrayBuffer(44+data.length*2), v=new DataView(buffer);
+  function ws(off,s){ for(var i=0;i<s.length;i++) v.setUint8(off+i,s.charCodeAt(i)); }
+  ws(0,"RIFF"); v.setUint32(4,36+data.length*2,true); ws(8,"WAVE");
+  ws(12,"fmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  ws(36,"data"); v.setUint32(40,data.length*2,true);
+  for(var i=0;i<data.length;i++){
+    var s=Math.max(-1,Math.min(1,data[i]));
+    v.setInt16(44+i*2, s<0?s*0x8000:s*0x7FFF, true);
+  }
+  return new Blob([buffer],{type:"audio/wav"});
+}
+$("saveBtn").addEventListener("click",function(){
+  if(!audio) return;
+  var blob=encodeWav(audio.data,audio.sampleRate);
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  var now=new Date();
+  function p(n){ return (n<10?"0":"")+n; }
+  a.href=url;
+  a.download="shindoro_"+now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())+"_"+p(now.getHours())+p(now.getMinutes())+p(now.getSeconds())+".wav";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+  setStatus("WAVファイルを保存しました。");
+});
+$("sampleBtn").addEventListener("click",function(){ stopPlayback(); makeSample(); });
+
+/* ---------- init ---------- */
+new ResizeObserver(function(){ drawAll(); }).observe(document.querySelector(".app"));
+makeSample();
+})();
+</script>
+</body>
+</html>
